@@ -1,5 +1,9 @@
 # dietary-dti-screen
 
+[![CI](https://github.com/anindya2710/dietary-dti-screen/actions/workflows/ci.yml/badge.svg)](https://github.com/anindya2710/dietary-dti-screen/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
+
 Ensemble drug–target affinity screening of dietary small molecules against human protein
 targets, built on [DeepPurpose](https://github.com/kexinhuang12345/DeepPurpose)'s
 BindingDB-Kd pretrained models — **with a control benchmark that tells you whether the
@@ -34,7 +38,12 @@ for why that does not change the conclusion, and why it nearly did.
 
 CB1's apparently perfect AUC is almost entirely reproducible by ranking on molecular
 weight alone, and the three targets produce very nearly the **same** ranking despite
-being structurally unrelated proteins. See [Results](#results) for what that means.
+being structurally unrelated proteins.
+
+**If you read one section, read [§1](#1-the-ensemble-produces-one-ranking-not-three)** — three
+unrelated proteins, one ranking. That is the actual finding. The AUC table above is
+the part that turned out not to be evidence, and
+[§3](#3-against-an-mw-only-baseline-two-of-three-aucs-vanish) is where it falls apart.
 
 ---
 
@@ -63,8 +72,10 @@ All three are shorter than the CNN encoder's 1000-residue limit, so none is trun
 
 ## Install
 
-Install order matters, and the one-liner you'd expect does not work. See
-[Known friction](#known-friction) for why.
+Install order matters, and the one-liner you'd expect does not work: DeepPurpose
+0.1.5 pip-installs into a package that cannot be imported. See
+[`docs/INSTALL_NOTES.md`](docs/INSTALL_NOTES.md) for each failure and why the fix is
+what it is. `make setup` does the steps in the right order.
 
 ```bash
 git clone https://github.com/anindya2710/dietary-dti-screen.git
@@ -161,9 +172,12 @@ Key columns: `predicted_Kd_nM` (lower = stronger), `pKd_aggregate` (higher = str
 ## Results
 
 Run on `data/example_ingredients.csv` (61 dietary molecules + 19 controls = 72 screened),
-four BindingDB-Kd checkpoints, `agg_mean_max` aggregation. Reproduce with
-`make run && dti-screen analyze`; the tables below are
-`predictions/diagnostic_*.csv`.
+four BindingDB-Kd checkpoints, `agg_mean_max` aggregation.
+
+A fresh run writes to `predictions/`. The outputs of the run described below are
+committed under [`results/`](results/), so every table in this section can be checked
+without installing anything: `dti-screen analyze --indir results`. To reproduce from
+scratch, `make run && make analyze`.
 
 ### 1. The ensemble produces one ranking, not three
 
@@ -394,72 +408,24 @@ disguised here.
 
 ### A note on how these conclusions were checked
 
-This repository was put through an independent adversarial review, aimed at falsifying
-its claims rather than confirming them. The review correctly identified (a) the
-sample-size problem above and (b) a genuine mathematical error: an
-earlier version asserted that aggregating in pKd space was "equivalent" to DeepPurpose's
-nM-space aggregation. It is not — see §5 and `screen.aggregate_pkd`. Both are fixed, and
-the audit's findings are recorded here rather than quietly patched. The claim about
-BindingDB in §4 was also withdrawn as a result.
+This repository was put through three rounds of adversarial review, aimed at falsifying
+its claims rather than confirming them. In order, they found: the sample-size problem
+above; a genuine mathematical error, where an earlier version asserted that aggregating
+in pKd space was *equivalent* to DeepPurpose's nM-space aggregation (it is not, and §5
+exists because fixing that surfaced it); a latent defect in control matching, which
+selected controls by name while the pipeline identified them by structure; and eight
+defects in the published artifacts, where the committed CSVs, three README numbers and
+the Colab notebook disagreed with what the code actually did.
 
-Fixing (b) is what surfaced §5: once both aggregation branches were implemented, running
-the benchmark under each showed that two of three targets cross the uncorrected
-significance line depending on which one is used. That was not visible before the audit,
-and it is the single most important caveat in this repository.
+None of the eight changed a conclusion, and what they had in common is worth stating
+plainly: **the code can be right while the artifacts a reader meets first are wrong.**
+One README figure had been mistranscribed (ADORA2A's controls-only size correlation,
+0.755 against 0.751 computed), one quoted table came from no code path at all, and the
+notebook could not have run as written. Every finding is recorded in
+[`docs/AUDIT.md`](docs/AUDIT.md) with its fix and its regression test.
 
-A second review round then found a latent defect in the control matching itself. The
-pipeline identifies a user's compound as a control by canonical SMILES, but the benchmark
-selected controls by *name* — so a library listing caffeine as, say,
-"1,3,7-trimethylxanthine" would have it flagged as a control and then silently excluded
-from the AUC, costing one of four ADORA2A actives with no warning. It did not affect the
-results here, because the bundled library happens to use matching names. Control matching
-is now keyed on structure throughout (`controls.role_series`), with regression tests in
-`tests/test_control_matching.py`.
-
-A third round, in November 2026, audited the repository as published rather than the
-code alone, and found eight defects. None of them changes a conclusion. What they have
-in common is a gap between what the repository claims and what it actually does.
-
-Three were in the committed artifacts. Firstly, `results/control_benchmark.csv` still
-carried the pre-audit verdicts, so the committed file described CB1's ranking as having
-"signal" while `interpret_benchmark` and `tests/test_screen.py` both say the opposite.
-That verdict is a function of the AUC, the exact p and the two group sizes, all of which
-were already in the file, so it was recomputed from them rather than re-run. Secondly,
-§2's controls-only correlations came from no code path at all: `size_correlation()`
-only measured across all 72 molecules. It now takes `controls_only`, as
-`cross_target_correlation()` already did, and implementing it immediately showed why
-that mattered. Two of the three numbers reproduced exactly; ADORA2A's was 0.755 in the
-table and is 0.751 when computed, so it had been mistranscribed. The correction does
-not change the section's point, which is that size correlates more strongly inside the
-control set than across the library, but it is the sort of error that only a committed
-code path can catch. Thirdly, only one of the three per-target prediction CSVs had been
-committed, so `dti-screen analyze --indir results` failed outright and none of the
-diagnostics in `results/` could be re-derived from the repository. All three are now
-committed, along with `all_targets_predictions.csv`; the files are about 30 KB together.
-Re-running `analyze` over them reproduced every other committed diagnostic unchanged.
-
-Two were in the Colab notebook, which could not have worked. Fourthly, `pip install
-git+...` resolves `pyproject.toml`, not `requirements.txt`, so `descriptastorus` was
-never installed and the screen failed with an `ImportError` several cells later, after
-the restart. The notebook's own text said it was being installed. It now is. Fifthly,
-that notebook still presented the pre-audit "AUC >= 0.8 means signal" table and never
-ran `analyze`, the step this README calls mandatory. Both are fixed, and the magnitude
-table here and in `benchmark.py` is now labelled as a description of magnitude rather
-than as a verdict.
-
-Three were in the code and its tests. Sixthly, per-model columns were selected with
-`endswith("bindingdb")`, which matches nothing on the Davis or KIBA checkpoints the
-configuration allows, so diagnostic 5 would have disappeared from the report without a
-warning. Seventhly, `run_analysis` never passed the run's own aggregation to that
-diagnostic, so a `max_effect` run was reported at rho 0.51–0.65 when the two spaces in
-fact agree exactly. Eighthly, the test in `TestVerdictRespectsResolution` claimed to
-check that a one-pair delta is called indistinguishable, but its fixture produced a
-delta of zero and it never asserted on the verdict at all. All three now have regression
-tests, at the end of `tests/test_crosstarget.py` and in `tests/test_statistics.py`.
-
-The first two rounds audited the code. This one audited what a reader meets first: the
-committed CSVs, the numbers quoted in this README, and the notebook. Those can be wrong
-while the code is right, and here they were.
+Every table in this README is now re-derivable from the committed CSVs in `results/`
+with `dti-screen analyze --indir results`, in either aggregation space.
 
 ---
 
@@ -576,38 +542,7 @@ and marked `cnn_smiles_truncated` rather than discarded.
 
 ---
 
-## Known friction
-
-Things that will may cost an evening if you meet them cold.
-
-**`pip install DeepPurpose` produces a package that cannot be imported.**
-`DeepPurpose/utils.py` does `raise ImportError` at module level if `descriptastorus` is
-missing. It is **not on PyPI** and **not in DeepPurpose's own `requirements.txt`**. It
-must come from git — `requirements.txt` here handles it.
-
-**`descriptastorus` needs `six` and does not say so.** `descriptastorus/raw.py` imports
-`six` at module level, but the package declares only `pandas_flavor`, `rdkit`, `scipy`
-and `numpy`. For years `six` arrived anyway, through `pandas → python-dateutil → six`.
-`python-dateutil` dropped `six` after 2.9, so it no longer does, and the import now
-fails in any fresh environment. DeepPurpose catches that `ModuleNotFoundError` and
-re-raises it as "please install descriptastorus", which sends you after the wrong
-package: it is installed, its own dependency is not. `requirements.txt` and
-`pyproject.toml` both request `six` explicitly.
-
-**`--no-deps` is deliberate.** DeepPurpose's declared requirements pull `ax-platform`
-(→ botorch, gpytorch) and `dgllife`, neither of which this code path uses. Skipping them
-takes the environment from ~244 packages to ~82.
-
-**pandas gets downgraded, and it's unavoidable.** `DTI.py` imports
-`lifelines.utils.concordance_index` at module level, and `lifelines` pins
-`pandas<3.0`. On Colab, whose preinstalled pandas may be 3.x, pip downgrades it
-mid-session and already-imported modules go stale — **restart the runtime** after install
-(the notebook says so at the right moment).
-
-**Checkpoints come from Harvard Dataverse.** `DTI.model_pretrained(model=...)` downloads
-from `https://dataverse.harvard.edu/api/access/datafile/<id>`. Each model is loaded under
-its own guard, so one failure degrades the ensemble rather than killing the run. If *all*
-four fail, check that endpoint in a browser before debugging code.
+## Performance
 
 **A GPU barely helps.** Measured ~17 ms/molecule for all four models against one target
 — roughly **1 minute per 1,000 molecules per target**. The cost is RDKit fingerprinting
@@ -620,8 +555,8 @@ CPU.
 
 ```bash
 make setup-dev
-make test            # 170 tests
-make test-fast       # skips tests needing torch/DeepPurpose
+make test            # full suite
+make test-fast       # skips tests needing torch/DeepPurpose; no torch, no downloads
 make lint
 ```
 
@@ -671,6 +606,13 @@ Ordered by value:
 *(A scrambled-sequence control was on this list and has been removed: the cross-target
 correlation in [Results §1](#1-the-ensemble-produces-one-ranking-not-three) is a
 stronger version of the same test, using real proteins instead of fake ones.)*
+
+---
+
+## Audit log
+
+Three rounds of adversarial review, every finding and its regression test:
+[`docs/AUDIT.md`](docs/AUDIT.md).
 
 ---
 
