@@ -7,7 +7,7 @@ name = "dti-screen"
 version = "0.1.0"
 description = "Ensemble drug-target affinity screening of dietary small molecules, with an active/decoy control benchmark"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = { text = "MIT" }
 keywords = ["cheminformatics", "drug-target-interaction", "deeppurpose", "rdkit", "virtual-screening"]
 classifiers = [
