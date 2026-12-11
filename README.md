@@ -408,14 +408,14 @@ disguised here.
 
 ### A note on how these conclusions were checked
 
-This repository was put through three rounds of adversarial review, aimed at falsifying
-its claims rather than confirming them. In order, they found: the sample-size problem
-above; a genuine mathematical error, where an earlier version asserted that aggregating
-in pKd space was *equivalent* to DeepPurpose's nM-space aggregation (it is not, and §5
-exists because fixing that surfaced it); a latent defect in control matching, which
-selected controls by name while the pipeline identified them by structure; and eight
-defects in the published artifacts, where the committed CSVs, three README numbers and
-the Colab notebook disagreed with what the code actually did.
+This repository has been audited three times against its own claims, each pass aimed at
+falsifying them rather than confirming them. In order, the passes found: the sample-size
+problem above; a genuine mathematical error, where an earlier version asserted that
+aggregating in pKd space was *equivalent* to DeepPurpose's nM-space aggregation (it is
+not, and §5 exists because fixing that surfaced it); a latent defect in control matching,
+which selected controls by name while the pipeline identified them by structure; and
+eight defects in the published artifacts, where the committed CSVs, three README numbers
+and the Colab notebook disagreed with what the code actually did.
 
 None of the eight changed a conclusion, and what they had in common is worth stating
 plainly: **the code can be right while the artifacts a reader meets first are wrong.**
@@ -611,7 +611,7 @@ stronger version of the same test, using real proteins instead of fake ones.)*
 
 ## Audit log
 
-Three rounds of adversarial review, every finding and its regression test:
+All three audit passes, every finding and its regression test:
 [`docs/AUDIT.md`](docs/AUDIT.md).
 
 ---
