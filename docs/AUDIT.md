@@ -1,8 +1,8 @@
 # Audit log
 
-Three rounds of adversarial review were run against this repository, each aimed at
-falsifying its claims rather than confirming them. This file is the full record: what
-each round found, what changed, and where the regression test lives. The
+This repository has been audited three times against its own claims, each pass aimed at
+falsifying them rather than confirming them. This file is the full record: what each
+pass found, what changed, and where the regression test lives. The
 [README summary](../README.md#a-note-on-how-these-conclusions-were-checked) is the short
 version.
 
